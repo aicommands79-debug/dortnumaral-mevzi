@@ -1,0 +1,38 @@
+[gd_resource type="AudioBusLayout" format=3]
+
+[sub_resource type="AudioEffectHardLimiter" id="Output"]
+resource_name = "Tepe sınırlayıcı"
+ceiling_db = -2.0
+release = 0.16
+
+[sub_resource type="AudioEffectCompressor" id="RadioDucking"]
+resource_name = "Telsiz önceliği"
+threshold = -34.0
+ratio = 3.0
+attack_us = 1800.0
+release_ms = 480.0
+mix = 0.75
+sidechain = &"Voice"
+
+[sub_resource type="AudioEffectReverb" id="ShortRoom"]
+resource_name = "İç mekân"
+predelay_msec = 17.0
+predelay_feedback = 0.08
+room_size = 0.24
+damping = 0.68
+hipass = 0.26
+wet = 0.115
+
+[resource]
+bus/0/effect/0/effect = SubResource("Output")
+bus/0/effect/0/enabled = true
+bus/1/name = &"Ambience"
+bus/1/send = &"Master"
+bus/1/effect/0/effect = SubResource("RadioDucking")
+bus/1/effect/0/enabled = true
+bus/2/name = &"Effects"
+bus/2/send = &"Master"
+bus/2/effect/0/effect = SubResource("ShortRoom")
+bus/2/effect/0/enabled = true
+bus/3/name = &"Voice"
+bus/3/send = &"Master"

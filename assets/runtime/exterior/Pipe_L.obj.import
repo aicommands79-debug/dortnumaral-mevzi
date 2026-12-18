@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://d4feb0xtlgfqa"
+path="res://.godot/imported/Pipe_L.obj-1b090a1c9dad32f574598b3635633e31.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Pipe_L.obj-1b090a1c9dad32f574598b3635633e31.mesh"]
+
+source_file="res://assets/runtime/exterior/Pipe_L.obj"
+dest_files=["res://.godot/imported/Pipe_L.obj-1b090a1c9dad32f574598b3635633e31.mesh", "res://.godot/imported/Pipe_L.obj-1b090a1c9dad32f574598b3635633e31.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

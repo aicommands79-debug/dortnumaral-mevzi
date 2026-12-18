@@ -1,0 +1,8 @@
+.godot/
+build/
+*.tmp
+
+# Local source packs and installers
+assets/*
+!assets/runtime/
+!assets/runtime/**

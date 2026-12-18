@@ -1,0 +1,25 @@
+------------------------------------------------------
+LowPoly Models by @Quaternius
+Consider supporting me on Patreon, even $1 helps me a lot!
+
+https://www.patreon.com/quaternius
+-------------------------------------------------------
+
+License:
+CC0 1.0 Universal (CC0 1.0) 
+Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Source packs supplied with 4 Numaralı Mevzi
+
+Ultimate Nature Pack (Jun 2019)
+  PineTree_1 through PineTree_5, CommonTree_Dead_2, CommonTree_Dead_4
+  Bush_1, Bush_2, Grass, Grass_2, Grass_Short, Rock_Moss_2, Rock_Moss_6
+  TreeStump_Moss
+
+Ultimate Textured Building Pack (Dec 2019)
+  1Story_RoundRoof_Mat, AC_Unit, AC_Unitx4, Bricks_Small
+  Pipe_L, Pipe_Straight_Short, Stairs_Roof
+
+The game adapts the materials, color, scale, placement and rendering of these meshes.
+
