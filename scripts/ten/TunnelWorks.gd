@@ -55,7 +55,10 @@ func build(night: int) -> void:
 	_corridor(Vector3(1.2, 0, 8), PI / 2, 14.8)
 	_corridor(Vector3(-1.2, 0, 8), -PI / 2, 9.8)
 	_solid(self, Vector3(0, 1.325, -0.12), Vector3(WIDTH, HEIGHT, 0.24), "wall")
-	_end_vent(Vector3(0, 0, 20), PI)
+	_board(self, Vector3(0, 2.32, 19.91), PI, "01  /  TECRİT • ARKA ↑" if night >= 6 else "01  /  TECRİT BLOĞU", 1.74)
+	if night >= 6:
+		for z: float in [9.2, 19.91]:
+			_box(self, Vector3(0, 2.16, z), Vector3(1.74, 0.028, 0.04), "amber")
 	_end_vent(Vector3(16, 0, 8), -PI / 2)
 	_ladder()
 	_terminal(Vector3(-1.07, 1.36, 2.12), PI / 2, "local_panel", "YEREL KUMANDA", "Savunma panelini aç")
@@ -132,7 +135,7 @@ func _junction() -> void:
 	# The returning player sees the green exit strip from either wing.
 	_board(self, Vector3(0, 2.29, 6.8), 0, "↑   ÇIKIŞ   /   04", 1.4)
 	_box(self, Vector3(0, 2.145, 6.8), Vector3(1.4, 0.022, 0.053), "on")
-	_board(self, Vector3(0, 2.31, 9.2), PI, "←  KAPILAR     /     ARŞİV  →", 2.25)
+	_board(self, Vector3(0, 2.31, 9.2), PI, "← KAPILAR   ↑ TECRİT   ARŞİV →", 2.25)
 	_board(self, Vector3(1.24, 2.32, 8), -PI / 2, "A  •  B  •  C", 1.31)
 	_board(self, Vector3(-1.24, 2.32, 8), PI / 2, "ARŞİV    /    RÖLE", 1.61)
 	for z: float in [6.8, 9.2]:

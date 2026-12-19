@@ -29,11 +29,11 @@ func _initialize() -> void:
 	var test := sample(5)
 	test._events.clear()
 	test._spawn("pit")
-	test.observe(1)
+	test.observe(Shift.CHANNEL.pit)
 	test.tick(20)
 	test.act("pit")
 	check(test.active.has("pit"), "early camera observation counted")
-	test.observe(1)
+	test.observe(Shift.CHANNEL.pit)
 	test.act("pit")
 	check(test.active.has("pit"), "cooldown bypassed")
 	test.tick(3.1)
@@ -42,7 +42,7 @@ func _initialize() -> void:
 	test._spawn("soldier")
 	test.act("soldier_17")
 	check(test.active.has("soldier"), "blind rescue")
-	test.observe(2)
+	test.observe(Shift.CHANNEL.soldier)
 	test.act("soldier_19")
 	test.act("soldier_17")
 	check(test.active.has("soldier"), "false code opened")
@@ -83,11 +83,11 @@ func _initialize() -> void:
 					match kind:
 						"tree": shift.see_tree()
 						"pit":
-							shift.observe(1)
+							shift.observe(Shift.CHANNEL.pit)
 							if a.seen:
 								shift.act("pit")
 						"soldier":
-							shift.observe(2)
+							shift.observe(Shift.CHANNEL.soldier)
 							shift.act("soldier_%02d" % a.code)
 						"fence": shift.act("fence")
 						"fast": shift.act("gate_main")

@@ -36,6 +36,7 @@ func _run() -> void:
 	game.shift._events.clear()
 	game.shift._spawn("fence")
 	game._monitor()
+	game._channel(2, false)
 	await _shot("Cit",15)
 	game._board()
 	await _shot("Panel")
@@ -46,7 +47,7 @@ func _run() -> void:
 	game.shift._spawn("pit")
 	game.shift.active.pit.age = 15
 	game._monitor()
-	game._channel(1,false)
+	game._channel(3, false)
 	await _shot("Tuzak",24)
 	game._board()
 	game._action("pit")
@@ -54,7 +55,7 @@ func _run() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	game.shift._spawn("soldier")
 	game._monitor()
-	game._channel(2,false)
+	game._channel(1, false)
 	await _shot("Er",24)
 	game._resume()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -64,13 +65,41 @@ func _run() -> void:
 	game.shift._spawn("slow")
 	game.hud.clear_message()
 	await _shot("Koridor",21)
+	game.start(9)
+	game.shift._events.clear()
+	game.watch._event_time = 120.0
+	game.tunnels._occupied = ""
+	game.player.global_position = game.tunnels.to_global(Vector3(-14.11, 0.03, 22.8))
+	game.player.look_toward(game.tunnels.to_global(Vector3(-16, 1.61, 22.8)))
+	game.hud.clear_message()
+	await _shot("Hucre")
+	game._interact("rear_up")
+	game.watch.trap_time = 0.1
+	game.hud.clear_message()
+	await _shot("ArkaKulube")
+	game._monitor()
+	game._channel(9, false)
+	game.watch.begin_visit("still", false)
+	await _shot("Duran", 12)
+	game.watch._finish_visit(true)
+	game._channel(8, false)
+	game.watch._write(8)
+	game.watch._rush = true
+	game.watch._reading = 1.55
+	await _shot("Katip", 74)
+	game._resume()
+	game.watch.begin_invasion()
+	game.watch.invasion = 0.56
+	game._board()
+	await _shot("ArkaPanel")
+	game._resume()
 	game.start(10)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	game._interact("tunnel_up")
 	game.shift._events.clear()
 	game.shift._spawn("apex")
 	game._monitor()
-	game._channel(3,false)
+	game._channel(1, false)
 	await _shot("Kule",20)
 	game._resume()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -99,6 +128,11 @@ func _run() -> void:
 	while game._beat < 2.87:
 		await process_frame
 	await _shot("Korku",2)
+	game.start(10)
+	game._interact("rear_up")
+	game.shift._events.clear()
+	game.shift.elapsed = 644.99
+	await _shot("ArkaKusatma", 24)
 	game.audio.set_shift(false)
 	game.queue_free()
 	await process_frame

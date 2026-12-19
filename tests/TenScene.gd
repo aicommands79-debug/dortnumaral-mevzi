@@ -24,7 +24,7 @@ func _run() -> void:
 	game._save_path = scratch
 	game._save_enabled = true
 	game.set_process(false)
-	check(game.mode == "brief" and game.network.feeds.size() == 4, "initial scene")
+	check(game.mode == "brief" and game.network.feeds.size() == 10, "initial scene")
 	game._guide()
 	game._back()
 	game.start(1)
@@ -49,8 +49,8 @@ func _run() -> void:
 	game._interact("tunnel_up")
 	game._interact("control")
 	game._action("monitor")
-	game._channel(1,false)
-	check(game._dialog == "monitor" and game.network.selected == 1,"feed")
+	game._channel(3, false)
+	check(game._dialog == "monitor" and game.network.selected == 3,"feed")
 	game.shift._spawn("pit")
 	game._process(16.0)
 	game._board()
@@ -60,6 +60,7 @@ func _run() -> void:
 	for n in [1,2,3,4,9,10]:
 		game.start(n)
 		check(Archive.read(scratch).get("night") == n,"save on arrival")
+		game._interact("tunnel_up")
 		game.shift._events.clear()
 		game.shift._spawn("fence")
 		game._process(60.0)
@@ -79,14 +80,33 @@ func _run() -> void:
 			game._process(0.5)
 			if game.mode != "watch":
 				break
+			var forest := game.watch
+			if not s.urgent() and not forest.visitor.is_empty():
+				match forest.visitor:
+					"still", "echo":
+						if forest.visitor == "echo" and forest._confirmed:
+							game._resume()
+						else:
+							if game._dialog != "monitor":
+								game._monitor()
+							if game.network.selected != forest.channel:
+								game._channel(forest.channel, false)
+					"crown":
+						game._resume()
+						if game._light:
+							game._interact("lamp")
+			elif game._dialog == "monitor" and not s.urgent():
+				game._resume()
 			for kind: String in s.active.keys():
 				var a: Dictionary = s.active[kind]
 				if a.age < 1.0:
 					continue
 				if kind == "apex":
+					game._resume()
 					if game._light:
 						game._interact("lamp")
-						for i in 3:
+					for i in 3:
+						if not game._curtains[i]:
 							game._interact("curtain_%d" % i)
 					continue
 				if kind == "tree":
@@ -95,7 +115,8 @@ func _run() -> void:
 				if kind in ["soldier","pit"] and not a.seen:
 					if game._dialog != "monitor":
 						game._monitor()
-						game._channel(1 if kind == "pit" else 2, false)
+					if game.network.selected != s.CHANNEL[kind]:
+						game._channel(s.CHANNEL[kind], false)
 					continue
 				if kind == "slow" and s.cooldowns.has("retreat"):
 					continue

@@ -6,6 +6,8 @@ const CROUCH_HEIGHT := 1.03
 const HATCH_REACH := 1.90
 
 var torch_on := false
+var hiding := false
+var fright := 0.0
 var crouched := false
 var _beam: SpotLight3D
 var _capsule: CollisionShape3D
@@ -40,12 +42,14 @@ func _ready() -> void:
 
 func reset(spawn: Vector3) -> void:
 	super.reset(spawn)
+	fright = 0.0
 	set_torch(false)
 	arrive(spawn, false)
 
 
 func arrive(point: Vector3, underground: bool, returning: bool = false) -> void:
 	# Change floors without cancelling a drink or resetting the guard's pulse.
+	hiding = false
 	global_position = point
 	_stand_position = point
 	velocity = Vector3.ZERO
@@ -98,11 +102,19 @@ func _set_crouch(down: bool) -> void:
 	_capsule.position.y = height * 0.5 + 0.01
 
 
+func _update_focus() -> void:
+	if hiding:
+		focus_id = "hide_exit"
+		focus_label = "Saklandığın yerden çık"
+	else:
+		super._update_focus()
+
+
 func _physics_process(delta: float) -> void:
 	var active := enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	binoculars = active and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	binoculars = active and not hiding and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	var axis := Vector2.ZERO
-	if active and not seated:
+	if active and not seated and not hiding:
 		axis = Vector2(
 			float(Input.is_physical_key_pressed(keys.right)) - float(Input.is_physical_key_pressed(keys.left)),
 			float(Input.is_physical_key_pressed(keys.back)) - float(Input.is_physical_key_pressed(keys.forward))
@@ -173,6 +185,9 @@ func _eye(delta: float) -> void:
 		_pitch + sin(_shift_time * 22.0) * 0.013 * tremor,
 		sin(_shift_time * 16.0) * 0.011 * tremor,
 		cos(_shift_time * 15.0) * 0.008 * tremor - 0.003 * roll)
+	fright = move_toward(fright, 0.0, delta * 0.74)
+	if fright > 0 and not reduce_motion:
+		camera.rotation += Vector3(sin(_shift_time * 29.0), cos(_shift_time * 20.0), sin(_shift_time * 17.0)) * 0.038 * fright * fright
 	var lens := base_fov if reduce_motion else base_fov + 3.5 * _run
 	camera.fov = lerpf(camera.fov, zoom if binoculars else lens, 1.0 - exp(-14.0 * delta))
 	camera.set_cull_mask_value(2, binoculars)

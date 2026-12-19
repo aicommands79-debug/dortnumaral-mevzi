@@ -6,6 +6,8 @@ signal dismissed
 
 const FACE := preload("res://shaders/ConsoleFace.gdshader")
 const PATINA := preload("res://shaders/ConsolePatina.gdshader")
+const RECEIVER := preload("res://scripts/ten/Receiver.gd")
+const INTRUDER := preload("res://shaders/TenIntruder.gdshader")
 const IVORY := Color("#eee9d7")
 const BRASS := Color("#f4bb70")
 const CYAN := Color("#9ce5d2")
@@ -25,8 +27,11 @@ const CALLS := {
 }
 
 var opened := false
+var monitor_open := false
+var _receiver := RECEIVER.new()
 var _phone := false
 var _local := false
+var _rear := false
 var _shade: ColorRect
 var _deck: Control
 var _buttons := {}
@@ -39,6 +44,7 @@ var _scale := 1.0
 var _line_level := 0
 var _face: ColorRect
 var _fade: Tween
+var _glass: ShaderMaterial
 
 
 func _ready() -> void:
@@ -46,6 +52,7 @@ func _ready() -> void:
 	_sans.font_names = PackedStringArray(["Segoe UI", "DejaVu Sans", "Liberation Sans"])
 	_sans.font_weight = 600
 	_mono.font_names = PackedStringArray(["Consolas", "DejaVu Sans Mono", "Liberation Mono"])
+	add_child(_receiver)
 	_shade = ColorRect.new()
 	_shade.color = Color("#030908bc")
 	add_child(_shade)
@@ -90,6 +97,8 @@ func _open(data: Dictionary, extent: Vector2) -> void:
 
 func close() -> void:
 	opened = false
+	monitor_open = false
+	_receiver.hide()
 	if _deck:
 		_deck.hide()
 		_deck.queue_free()
@@ -98,15 +107,25 @@ func close() -> void:
 	_readouts.clear()
 	_digits = ""
 	_rescue_wait = 0
+	_glass = null
 	_shade.hide()
+
+
+func show_monitor(network: SecurityCameraNetwork, channels: Array[String], data: Dictionary) -> void:
+	close()
+	monitor_open = true
+	_receiver.tune(network, channels, _mono, _sans)
+	_receiver.refresh(data)
 
 
 func show_board(data: Dictionary, local: bool = false) -> void:
 	_phone = false
 	_local = local
+	_rear = data.get("rear", false)
 	var width := 664 if local else 1112
-	_open(data, Vector2(width, 718 if local else 660))
-	_stamp("TÜNEL  /  04" if local else "4 NUMARALI MEVZİ", Rect2(42, 22, 280, 25), 16, BRASS)
+	_open(data, Vector2(width, 718 if local else 782))
+	var caption := "04   /   ARKA KULÜBE" if _rear else "04   /   ÖN KULÜBE"
+	_stamp("TÜNEL  /  04" if local else caption, Rect2(42, 22, 305, 25), 16, BRASS)
 	_stamp("Kapı kumandası" if local else "Savunma paneli", Rect2(40, 45, 326, 49), 33, IVORY, false)
 	_key("close", "Kapat", Rect2(width - 162, 32, 120, 52))
 	if not local:
@@ -114,11 +133,35 @@ func show_board(data: Dictionary, local: bool = false) -> void:
 		_readouts.clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_build_field()
 		_build_keypad()
+		_build_power()
 	_build_tunnel(40 if local else 390, width - 80 if local else 332)
-	_readouts.status = _stamp("", Rect2(55, 553, width - 110, _deck.size.y - 581), 17, CYAN, false)
+	var top := 553 if local else 650
+	_readouts.status = _stamp("", Rect2(59, top, width - 118, _deck.size.y - top - 32), 17, CYAN, false)
 	_readouts.status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_readouts.status.clip_text = true
+	var glass := ColorRect.new()
+	glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glass.size = _deck.size
+	_deck.add_child(glass)
+	_glass = ShaderMaterial.new()
+	_glass.shader = preload("res://shaders/TenPanel.gdshader")
+	_glass.set_shader_parameter("extent", _deck.size)
+	_glass.set_shader_parameter("reduced", data.get("reduced", false))
+	glass.material = _glass
 	refresh(data)
+
+
+func _build_power() -> void:
+	_stamp("KAMERA AKÜSÜ", Rect2(57, 557, 161, 60), 17, SUBTLE)
+	_readouts.meter = _stamp("", Rect2(222, 557, 132, 60), 23, CYAN)
+	_readouts.power = _stamp("", Rect2(380, 557, 208, 60), 16, CYAN)
+	_key("repair", "Ölçeri düzelt", Rect2(585, 560, 197, 53))
+	if _rear:
+		_key("seal", "Sürgüyü çek", Rect2(839, 560, 214, 53), true)
+		_readouts.seal_a = _stamp("●", Rect2(795, 557, 18, 60), 19, SUBTLE)
+		_readouts.seal_b = _stamp("●", Rect2(814, 557, 18, 60), 19, SUBTLE)
+	else:
+		_stamp("01–10  /  KAPALI DEVRE", Rect2(806, 557, 254, 60), 15, SUBTLE)
 
 
 func _build_field() -> void:
@@ -127,7 +170,7 @@ func _build_field() -> void:
 		"fence": "Çite elektrik ver",
 		"pit": "Çukur tuzağını aç",
 		"jam": "Sinyali kes",
-		"monitor": "Arka kameralar",
+		"monitor": "Kameraları aç",
 		"report": "Domuzu raporla"
 	}
 	var y := 180
@@ -186,6 +229,9 @@ func show_phone(data: Dictionary) -> void:
 
 
 func refresh(data: Dictionary) -> void:
+	if monitor_open:
+		_receiver.refresh(data)
+		return
 	if not opened:
 		return
 	if _phone:
@@ -227,11 +273,29 @@ func refresh(data: Dictionary) -> void:
 		if unavailable:
 			lamp.text = "—  DEVRE DIŞI"
 			lamp.modulate = SUBTLE
-	_readouts.status.text = data.get("status", "")
+	var danger: String = data.get("danger", "")
+	var message: String = data.get("status", "")
+	if not danger.is_empty() and danger not in message:
+		message = danger + ("\n" + message if not message.is_empty() else "")
+	_readouts.status.text = message
+	_readouts.status.modulate = CYAN if danger.is_empty() else BRASS
 	if _readouts.status.text.is_empty():
-		_readouts.status.text = "Sürgüleri tek tek yönet." if _local else "Ön ormanı dürbünle tara. Arka sahayı kameralardan izle."
+		_readouts.status.text = "Sürgüleri tek tek yönet." if _local else "01–02  Devriye     /     03–04  Teller ve tuzaklar     /     05–10  Orman"
+	_glass.set_shader_parameter("surge", data.get("surge", 0.0))
 	if _local:
 		return
+	var fault: bool = data.get("fault", false)
+	var low: bool = data.get("energy", 1.0) < .20
+	_readouts.meter.text = "%%%d" % roundi(data.get("charge", 1.0) * 100.0)
+	_readouts.power.text = "●  ÖLÇÜM HATASI" if fault else ("●  GERİLİM AZ" if low else "●  HAT AÇIK")
+	_readouts.power.modulate = BRASS if fault or low else CYAN
+	_buttons.repair.disabled = cooldowns.get("repair", 0.0) > 0
+	if _rear:
+		var invasion: float = data.get("invasion", -1.0)
+		_readouts.seal_a.modulate = BRASS if invasion >= 0 else EDGE
+		_readouts.seal_b.modulate = BRASS if invasion >= .35 else EDGE
+	_glass.set_shader_parameter("fault", fault)
+	_glass.set_shader_parameter("voltage", data.get("energy", 1.0))
 	var rescue_wait := ceili(cooldowns.get("rescue", 0.0))
 	if _rescue_wait != rescue_wait:
 		_rescue_wait = rescue_wait
@@ -381,14 +445,25 @@ func _draw_case() -> void:
 		for i in 6:
 			var x := 401 + 14 * i
 			_deck.draw_line(Vector2(x, 76), Vector2(x + 14, 47), Color("#937445"), 7, true)
-	_deck.draw_style_box(_bevel(DARK, EDGE, true), Rect2(40, 548, size.x - 80, size.y - 573))
-	_deck.draw_rect(Rect2(40, 551, 4, size.y - 579), CYAN)
+		_deck.draw_style_box(_bevel(DARK, EDGE, true), Rect2(40, 548, size.x - 80, 77))
+		_deck.draw_line(Vector2(350, 558), Vector2(350, 615), EDGE)
+	var top := 548 if _local else 642
+	_deck.draw_style_box(_bevel(DARK, EDGE, true), Rect2(40, top, size.x - 80, size.y - top - 25))
+	_deck.draw_rect(Rect2(40, top + 3, 4, size.y - top - 31), CYAN)
+
+
+func reset_fright() -> void:
+	if _fade:
+		_fade.kill()
+		_fade = null
+	_face.hide()
 
 
 func scare(kind: String, reduced: bool) -> void:
 	if _fade:
 		_fade.kill()
 	var material := _face.material as ShaderMaterial
+	material.shader = FACE
 	material.set_shader_parameter("spider", kind in ["pit", "fence"])
 	material.set_shader_parameter("seed", float(absi(kind.hash()) % 997))
 	material.set_shader_parameter("reduced", reduced)
@@ -401,4 +476,25 @@ func scare(kind: String, reduced: bool) -> void:
 	else:
 		_fade.tween_method(func(t: float) -> void: material.set_shader_parameter("age", t), 0.0, 1.0, 0.55)
 	_fade.tween_property(_face, "modulate:a", 0.0, 0.38)
+	_fade.tween_callback(_face.hide)
+
+
+func fright(kind: String, reduced: bool) -> void:
+	# A nonlethal glimpse never captures input or dismisses the open instrument.
+	if _fade:
+		_fade.kill()
+	var material := _face.material as ShaderMaterial
+	material.shader = INTRUDER
+	material.set_shader_parameter("locker", kind in ["locker", "dolap"])
+	material.set_shader_parameter("scribe", kind in ["scribe", "katip"])
+	material.set_shader_parameter("reduced", reduced)
+	material.set_shader_parameter("age", 0.0)
+	_face.modulate.a = 0.0 if reduced else 1.0
+	_face.show()
+	_fade = create_tween()
+	if reduced:
+		_fade.tween_property(_face, "modulate:a", 0.5, 0.22)
+	else:
+		_fade.tween_method(func(t: float) -> void: material.set_shader_parameter("age", t), 0.0, 1.0, 0.43)
+	_fade.tween_property(_face, "modulate:a", 0.0, 0.28)
 	_fade.tween_callback(_face.hide)

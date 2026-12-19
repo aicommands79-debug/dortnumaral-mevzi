@@ -2,20 +2,41 @@ extends "res://scripts/OutpostWorld.gd"
 
 ## Ten-night layout. All positions below are local to the watch post.
 const Fauna := preload("res://scripts/ten/YardFauna.gd")
+const Woods := preload("res://scripts/ten/SouthWoods.gd")
+const Visitor := preload("res://scripts/ten/ForestVisitor.gd")
 const TREE := Vector3(9.3, 0, -31.2)
 const WIRE := Vector3(-10, 0, 18)
 const PIT := Vector3(2.5, 0, 15.6)
 const POST := Vector3(-3.2, 0, 11.5)
 const MAST := Vector3(-7.27, 0, 19.8)
 const MOUNTS := [
+	Vector3(-4.42, 2.83, -5.22), Vector3(-4.02, 2.22, 8.04),
 	Vector3(-8.6, 2.35, 13.25), Vector3(1.85, 3.3, 11.8),
-	Vector3(-3.2, 1.75, 9.3), Vector3(-7.36, 2.5, 12.7),
+	Vector3(-2.63, 2.91, 43.9), Vector3(-11.2, 3.1, 57.2),
+	Vector3(7.7, 3.34, 62.8), Vector3(-13.9, 4.58, 76),
+	Vector3(14.6, 2.99, 85.5), Vector3(-2, 2.05, 99.3),
 ]
-const AIM := [WIRE + Vector3.UP, PIT + Vector3.UP * 0.48,
-	POST + Vector3.UP * 1.06, MAST + Vector3.UP * 3.05]
+const AIM := [
+	Vector3(0.05, 1.04, -1.26), Vector3(-4, 1.74, 12.2),
+	WIRE + Vector3.UP, PIT + Vector3.UP * 0.48,
+	Vector3(0, 1, 53), Vector3(-15.7, 1.22, 66.1),
+	Vector3(16.5, 1, 68), Vector3(-20.2, 6.18, 82),
+	Vector3(13.1, 1.44, 94), Vector3(0, 1.14, 110),
+]
 const LINES := ["ÇİT", "ÇUKUR", "KIŞLA", "KULE"]
+const FEEDS := [3, 4, 2, 2]
 const SIGNALS := ["fence", "pit", "soldier", "birds"]
 
+var rear_spawn := Vector3(0, 0.02, 65)
+var rear_seat := Vector3(-0.16, 0.01, 64.76)
+var _rear_lamp: OmniLight3D
+var _rear_screen_light: OmniLight3D
+var _latch: Node3D
+var _hatch_stain: Node3D
+var _hatch_light: MeshInstance3D
+var _invasion_lights: Array[MeshInstance3D] = []
+var _woods := Woods.new()
+var _visitors: Dictionary[String, Visitor] = {}
 var _subjects: Dictionary[String, Fauna] = {}
 var _indicators: Array[MeshInstance3D] = []
 var _covers: Array[Node3D] = []
@@ -39,6 +60,9 @@ func _make_materials() -> void:
 	_tone("iris", "#eb7b36", 0.18, 0, 1.85)
 	_weathered("hide", "#46342c", "#201a18", 12)
 	_weathered("hazard", "#d6a343", "#8b5e2e", 9, 0.52, 0.3)
+	_weathered("oxide", "#593726", "#242725", 4.2, 0.76, 0.35)
+	_weathered("patina", "#3b4d46", "#191d1c", 6.4, 0.75, 0.3)
+	_weathered("ivory", "#b9b293", "#877464", 6)
 
 
 func _make_door() -> void:
@@ -47,23 +71,41 @@ func _make_door() -> void:
 	_solid(_booth, Vector3(0.45, 1.02, 1.07), Vector3(0.74, 2.04, 0.14), "plaster")
 	_box(_booth, Vector3(0.455, 0.426, 0.996), Vector3(0.93, 0.83, 0.011), "enamel")
 	_box(_booth, Vector3(0, 0.85, 0.981), Vector3(1.98, 0.036, 0.03), "sill")
-	var hatch := _anchor(_booth, "Alt geçit", Vector3(0.34, 0.041, 0.627))
+	_hatch_cover(_booth, Vector3(0.34, 0.041, 0.627), false)
+
+
+func _hatch_cover(parent: Node3D, location: Vector3, rear: bool) -> void:
+	var hatch := _anchor(parent, "Alt geçit", location)
 	hatch.rotation.y = PI
+	var handle := _anchor(hatch, "Mandal", Vector3(0, 0.04, 0.162))
 	_box(hatch, Vector3.ZERO, Vector3(0.73, 0.026, 0.73), "rubber")
 	_box(hatch, Vector3.UP * 0.016, Vector3(0.69, 0.018, 0.69), "roof")
 	_box(hatch, Vector3.UP * 0.027, Vector3(0.604, 0.009, 0.591), "metal")
 	for side in [-1, 1]:
 		_box(hatch, Vector3(0.19 * side, 0.044, -0.298), Vector3(0.081, 0.023, 0.079), "bronze")
-		_box(hatch, Vector3(0.085 * side, 0.048, 0.162), Vector3(0.022, 0.049, 0.025), "brass")
+		_box(handle, Vector3(0.085 * side, 0.015, 0), Vector3(0.022, 0.049, 0.025), "brass")
 		for i in 9:
 			var stripe := _box(hatch, Vector3(0.317 * side, 0.029, -0.27 + 0.067 * i), Vector3(0.031, 0.007, 0.038), "hazard")
 			stripe.rotation.y = 0.45
-	_box(hatch, Vector3(0, 0.08, 0.162), Vector3(0.197, 0.02, 0.025), "brass")
+	_box(handle, Vector3(0, 0.04, 0), Vector3(0.197, 0.02, 0.025), "brass")
 	_box(hatch, Vector3(0, 0.035, -0.065), Vector3(0.48, 0.009, 0.115), "rubber")
-	_text(hatch, Vector3(0, 0.044, -0.065), "↓   TÜNEL   04", Color("#f5c05a"), 0.00163).rotation.x = -PI / 2
-	_box(hatch, Vector3(0, 0.048, 0.246), Vector3(0.082, 0.014, 0.023), "amber")
+	_text(hatch, Vector3(0, 0.044, -0.065), "↓   TÜNEL   %s" % ("15" if rear else "04"), Color("#f5c05a"), 0.00163).rotation.x = -PI / 2
+	var lamp := _box(hatch, Vector3(0, 0.048, 0.246), Vector3(0.082, 0.014, 0.023), "amber")
 	_light(hatch, Vector3(0, 0.153, 0.246), Color("#f8a353"), 0.045, 0.57)
-	_focus(hatch, "tunnel_down", "Yeraltı tüneline in", Vector3.UP * 0.047, Vector3(0.69, 0.12, 0.68))
+	_focus(hatch, "rear_down" if rear else "tunnel_down", "Yeraltı tüneline in", Vector3.UP * 0.047, Vector3(0.69, 0.12, 0.68))
+	if rear:
+		_latch = handle
+		_hatch_light = lamp
+		_hatch_stain = _anchor(hatch, "Islak parmak izleri")
+		_hatch_stain.hide()
+		for side in [-1, 1]:
+			var stamp := _anchor(_hatch_stain, "El izi", Vector3(side * 0.231, 0.037, 0.19))
+			stamp.rotation.y = side * 0.41
+			_cyl(stamp, Vector3.ZERO, 0.049, 0.004, "oil").scale.z = 1.13
+			for i in 5:
+				var finger := _cyl(stamp, Vector3((i - 2) * 0.024, 0, -0.087), 0.009, 0.003, "oil")
+				finger.scale.z = 4.7 - absf(i - 2)
+				finger.rotation.y = -0.094 * (i - 2)
 
 
 func _make_channel_card(wall: Node3D) -> void:
@@ -71,24 +113,28 @@ func _make_channel_card(wall: Node3D) -> void:
 	card.rotation.z = 0.036
 	_box(card, Vector3.ZERO, Vector3(0.244, 0.285, 0.005), "aged_paper")
 	_cyl(card, Vector3(0, 0.13, 0.004), 0.007, 0.012, "red_cap").rotation.x = PI / 2
-	_text(card, Vector3(0, 0.09, 0.006), "ARKA HAT  /  04", Color("#752d1c"), 0.00076)
-	_text(card, Vector3(-0.099, 0.003, 0.006), "01   BATI ÇİTİ\n02   DOĞU TUZAĞI\n03   KIŞLA\n04   KULE", Color("#202827"), 0.00063).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_text(card, Vector3(0, 0.09, 0.006), "KAMERA HATTI", Color("#752d1c"), 0.00076)
+	_text(card, Vector3(-0.099, 0.003, 0.006), "01   ÖN KULÜBE\n02   KIŞLA / KULE\n03   BATI ÇİTİ\n04   TUZAK\n05–10   KORU", Color("#202827"), 0.00058).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_text(card, Vector3(0, -0.104, 0.006), "ÖN HAT    •    DÜRBÜN", Color("#752d1c"), 0.0006)
 
 
 func _make_emergency_panel() -> void:
-	var panel := _anchor(_booth, "Hat kontrolü", Vector3(-0.1, 1.38, 0.91))
+	_control_panel(_booth, Vector3(-0.1, 1.38, 0.91), false)
+
+
+func _control_panel(parent: Node3D, at: Vector3, rear: bool) -> void:
+	var panel := _anchor(parent, "Hat kontrolü", at)
 	panel.rotation.y = PI
-	_box(panel, Vector3.ZERO, Vector3(0.76, 0.66, 0.152), "steel")
+	_box(panel, Vector3.ZERO, Vector3(0.76, 0.66, 0.152), "oxide")
 	_box(panel, Vector3(0, 0, 0.078), Vector3(0.744, 0.645, 0.019), "rubber")
-	_box(panel, Vector3(0, 0, 0.091), Vector3(0.719, 0.62, 0.019), "safe")
-	_box(panel, Vector3(0, 0.229, 0.106), Vector3(0.568, 0.074, 0.012), "stripe")
-	_text(panel, Vector3(0, 0.229, 0.115), "ÇEVRE KONTROL   /   04", Color("#29291c"), 0.00129)
+	_box(panel, Vector3(0, 0, 0.091), Vector3(0.719, 0.62, 0.019), "patina")
+	_box(panel, Vector3(0, 0.229, 0.106), Vector3(0.568, 0.074, 0.012), "hazard")
+	_text(panel, Vector3(0, 0.229, 0.115), "ARKA İSTASYON   /   15" if rear else "ÇEVRE KONTROL   /   04", Color("#151a18"), 0.00129)
 	_box(panel, Vector3(0, 0.084, 0.107), Vector3(0.64, 0.137, 0.015), "glass_dark")
 	for i in 4:
 		var x := (i - 1.5) * 0.151
 		_indicators.append(_box(panel, Vector3(x, 0.109, 0.12), Vector3(0.098, 0.029, 0.012), "green"))
-		_text(panel, Vector3(x, 0.05, 0.119), "0%d  %s" % [i + 1, LINES[i]], Color("#e4dec9"), 0.00071)
+		_text(panel, Vector3(x, 0.05, 0.119), "0%d  %s" % [FEEDS[i], LINES[i]], Color("#e4dec9"), 0.00071)
 		for part in [["rubber", 0.054, 0.118], ["steel", 0.045, 0.126], ["red_cap" if i < 2 else "bronze", 0.034, 0.142]]:
 			_cyl(panel, Vector3(x, -0.083, part[2]), part[1], 0.023, part[0]).rotation.x = PI / 2
 	for side in [-1, 1]:
@@ -97,6 +143,13 @@ func _make_emergency_panel() -> void:
 			_cyl(panel, Vector3(0.326 * side, y, 0.103), 0.009, 0.01, "brass").rotation.x = PI / 2
 	for i in 18:
 		_box(panel, Vector3(-0.269 + i * 0.0317, -0.221, 0.103), Vector3(0.014, 0.052, 0.006), "rubber")
+	if rear:
+		for i in 2:
+			var x := -0.035 + i * 0.07
+			_invasion_lights.append(_cyl(panel, Vector3(x, -0.163, 0.112), 0.019, 0.018, "glass_dark"))
+			_invasion_lights[i].rotation.x = PI / 2
+		_text(panel, Vector3(-0.17, -0.164, 0.109), "GİRİŞ", Color("#e4dec9"), 0.00085)
+		_text(panel, Vector3(0.17, -0.164, 0.109), "SÜRGÜ", Color("#e4dec9"), 0.00085)
 	_light(panel, Vector3(0, 0.147, 0.28), Color("#92d1b9"), 0.15, 0.7)
 	_focus(panel, "control", "Çevre kontrol paneli", Vector3(0, 0, 0.117), Vector3(0.76, 0.66, 0.095))
 
@@ -129,7 +182,7 @@ func _make_grounds() -> void:
 
 
 func _make_wire(parent: Node3D) -> void:
-	var fence := _anchor(parent, "Kesici 01", WIRE)
+	var fence := _anchor(parent, "Kesici 03", WIRE)
 	var mesh_mat := ShaderMaterial.new()
 	mesh_mat.shader = FENCE_SHADER
 	mesh_mat.set_shader_parameter("repeats", Vector2(8, 10))
@@ -157,7 +210,7 @@ func _make_wire(parent: Node3D) -> void:
 
 
 func _make_pit(parent: Node3D) -> void:
-	var trap := _anchor(parent, "Düşürme 02", PIT)
+	var trap := _anchor(parent, "Düşürme 04", PIT)
 	_box(trap, Vector3(0, -0.075, 0), Vector3(3.01, 0.03, 3.1), "void")
 	for side in [-1, 1]:
 		var leaf := _anchor(trap, "Kanat", Vector3(side * 1.5, -0.045, 0))
@@ -228,24 +281,88 @@ func _forest_overlooks_clear(at: Vector2) -> bool:
 
 func _make_forest() -> void:
 	super()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4710
-	var rear := _anchor(_yard, "Güney korusu")
-	for mesh in [preload("res://assets/runtime/exterior/PineTree_3.obj"), preload("res://assets/runtime/exterior/CommonTree_Dead_4.obj")]:
-		var points := []
-		for i in 72:
-			points.append(Vector3(rng.randf_range(-27, 22), -0.12, rng.randf_range(24, 47)))
-		_forest_instances(rear, mesh, points, rng, Vector2(5, 11), Vector2(0.45, 0.83))
-	var shrubs := []
-	for i in 128:
-		shrubs.append(Vector3(rng.randf_range(-19, 16), -0.15, rng.randf_range(19.72, 28)))
-	_forest_instances(rear, preload("res://assets/runtime/exterior/Bush_2.obj"), shrubs, rng, Vector2(0.26, 1.23), Vector2(0.7, 1.3))
+	_yard.add_child(_woods)
+	_woods.build(self, MOUNTS, AIM)
+	_make_rear_station()
+
+
+func _make_rear_station() -> void:
+	var cabin := _anchor(_yard, "Arka nöbet kulübesi", Vector3(0, 0, 64.6))
+	_solid(cabin, Vector3(0, -0.10, 0), Vector3(3.08, 0.20, 2.68), "concrete")
+	_box(cabin, Vector3(0, 0.006, 0), Vector3(2.84, 0.012, 2.4), "floorboards")
+	_solid(cabin, Vector3(-1.49, 1.20, 0), Vector3(0.14, 2.4, 2.4), "patina")
+	_solid(cabin, Vector3(0, 1.20, 1.27), Vector3(3.11, 2.4, 0.14), "patina")
+	var front := _anchor(cabin, "Geçit penceresi", Vector3(0, 0, -1.19))
+	var side := _anchor(cabin, "Doğu penceresi", Vector3(1.41, 0, 0))
+	side.rotation.y = -PI * 0.5
+	for wall in [front, side]:
+		var width := 3.12 if wall == front else 2.4
+		var opening := 1.92 if wall == front else 1.08
+		var pier := (width - opening) * 0.5
+		_solid(wall, Vector3(0, 0.49, -0.08), Vector3(width, 0.98, 0.14), "patina")
+		_solid(wall, Vector3(0, 2.14, -0.08), Vector3(width, 0.52, 0.14), "patina")
+		for sign_x in [-1, 1]:
+			_solid(wall, Vector3(sign_x * (opening + pier) * 0.5, 1.43, -0.08), Vector3(pier, 0.90, 0.14), "patina")
+			_box(wall, Vector3(sign_x * (width * 0.5 - 0.15), 1.20, 0.004), Vector3(0.078, 2.40, 0.063), "oxide")
+		_window_frame(wall, opening, 1.43, 0.90, wall == front)
+	_curtain(front, -0.96, 1, 0.96, 1.43, 0.90, 0, "Sol perde")
+	_curtain(front, 0.96, -1, 0.96, 1.43, 0.90, 1, "Sağ perde")
+	_curtain(side, 0.54, -1, 1.08, 1.43, 0.90, 2, "Yan perde")
+	_switch(cabin, Vector3(1.4, 1.33, 0.79), -PI * 0.5)
+	_hatch_cover(cabin, Vector3(0.545, 0.02, 0.74), true)
+	_control_panel(cabin, Vector3(-0.33, 1.42, 1.108), true)
+	_box(cabin, Vector3(0, 2.46, 0), Vector3(3.63, 0.15, 3.18), "roof")
+	for x in [-1.12, -0.4, 0.4, 1.12]:
+		_box(cabin, Vector3(x, 2.32, 0), Vector3(0.086, 0.161, 2.41), "tree")
+	_box(cabin, Vector3(0, 2.28, 0), Vector3(0.74, 0.085, 0.14), "steel")
+	_fixtures.append(_box(cabin, Vector3(0, 2.23, 0), Vector3(0.62, 0.047, 0.086), "bulb_dim"))
+	_rear_lamp = _light(cabin, Vector3(0.13, 2.08, -0.02), Color("#f8c78c"), 0.78, 3.3)
+	_rear_screen_light = _light(cabin, Vector3(-0.44, 1.24, -0.39), Color("#80cfb0"), 0.14, 1.1)
+	var desk := _anchor(cabin, "Masa", Vector3.FORWARD * 0.11)
+	_solid(desk, Vector3(0, 0.795, -0.69), Vector3(2.15, 0.077, 0.69), "desk")
+	for sign_x in [-1, 1]:
+		_box(desk, Vector3(0.92 * sign_x, 0.38, -0.69), Vector3(0.075, 0.76, 0.61), "patina")
+	_make_crt(desk, Vector3(-0.445, 1.062, -0.75))
+	_focus(desk, "monitor", "Orman monitörü", Vector3(-0.445, 1.062, -0.565), Vector3(0.77, 0.39, 0.061))
+	_make_radio(desk)
+	_make_logbook(desk)
+	_make_thermos(desk)
+	var chair := _anchor(cabin, "Nöbetçi sandalyesi", rear_seat - cabin.position)
+	BOOTH_PROPS.chair(chair)
+	_focus(chair, "seat", "Nöbetçi sandalyesi", Vector3(0, 0.61, 0.123), Vector3(0.39, 0.44, 0.15))
+	var board := _anchor(cabin, "Kayıp devriye", Vector3(-1.41, 1.49, 0))
+	board.rotation.y = PI * 0.5
+	_box(board, Vector3.ZERO, Vector3(1.17, 0.61, 0.04), "sill")
+	_box(board, Vector3(0, 0, 0.023), Vector3(1.11, 0.56, 0.019), "rubber")
+	_focus(board, "rear_log", "Kayıp devriye notlarını oku", Vector3(0, 0, 0.05), Vector3(1.11, 0.56, 0.045))
+	for i in 3:
+		var note := _anchor(board, "Saha notu", Vector3(-0.33 + 0.33 * i, 0.034 * cos(i * 3), 0.037))
+		note.rotation.z = (0.062 - i * 0.057)
+		_box(note, Vector3.ZERO, Vector3(0.285, 0.353, 0.004), "aged_paper")
+		_cyl(note, Vector3(0, 0.157, 0.003), 0.009, 0.016, "red_cap").rotation.x = PI / 2
+		var content: String = ["KAYIP  •  07\n\nSon temas\n01.43\nservis yolu", "08   /   AĞAÇLAR\n\nDallarda iz var.\nZeminde yok.", "09   /   POMPA\n\nKayıt silindi.\nYazı hâlâ orada."][i]
+		_text(note, Vector3(0, 0, 0.006), content, Color("#332c24"), 0.00094)
+	_box(front, Vector3(0, 2.082, 0.014), Vector3(0.84, 0.16, 0.024), "metal")
+	_text(front, Vector3(0, 2.08, 0.03), "GÜNEY   /   15", Color("#dcc69b"), 0.0022)
+	_light(cabin, Vector3(-1.98, 2.62, -2.32), Color("#89b1bc"), 4.6, 8)
+
+
+func set_curtain(index: int, closed: bool) -> void:
+	# One set of controls, two banks of shutters.
+	super(index, closed)
+	super(index + 3, closed)
+
+
+func set_interior_light(enabled: bool) -> void:
+	super(enabled)
+	_rear_lamp.visible = enabled
+	_rear_screen_light.visible = enabled
 
 
 func _make_camera_mounts() -> void:
 	for index in MOUNTS.size():
 		var at: Vector3 = MOUNTS[index]
-		var mount := _anchor(_yard, "Arka hat %02d" % (index + 1), at)
+		var mount := _anchor(_yard, "Gözetleme %02d" % (index + 1), at)
 		_cyl(mount, Vector3.DOWN * (at.y * 0.5), 0.043, at.y, "steel")
 		var housing := _anchor(mount, "Kamera")
 		housing.look_at(AIM[index])
@@ -255,10 +372,65 @@ func _make_camera_mounts() -> void:
 		security_cameras.append(housing.global_transform.translated_local(Vector3.FORWARD * 0.24))
 
 
+func set_forest(kind: String, channel: int, progress: float) -> void:
+	if progress < 0 or channel < 0 or channel >= MOUNTS.size():
+		if _visitors.has(kind):
+			_visitors[kind].hide()
+		return
+	var actor := _visitor(kind)
+	actor.place(MOUNTS[channel], AIM[channel], clampf(progress, 0, 1))
+
+
+func set_trap(trapped: bool, warning: bool) -> void:
+	_hatch_stain.visible = trapped or warning
+	_hatch_light.material_override = _colors["red" if trapped else "amber"]
+
+
+func set_apparition(active: bool, rear: bool) -> void:
+	if not active:
+		if _visitors.has("glass"):
+			_visitors.glass.hide()
+		return
+	var ghost := _visitor("glass")
+	ghost.position = Vector3(0.24, -0.12, 62.34 if rear else -2.13)
+	ghost.rotation.y = PI + 0.16
+	ghost.show()
+
+
+func set_breach(progress: float) -> void:
+	_latch.rotation.x = -1.12 * smoothstep(0.78, 0.97, progress)
+	for index in _invasion_lights.size():
+		var lit := progress >= index * 0.35
+		_invasion_lights[index].material_override = _colors[("amber" if index == 0 else "red") if lit else "glass_dark"]
+	if progress < 0:
+		if _visitors.has("intruder"):
+			_visitors.intruder.hide()
+		_woods.breach(-1.0)
+		return
+	_visitor("intruder").breach(progress)
+	_woods.breach(progress)
+
+
+func _visitor(kind: String) -> Visitor:
+	if not _visitors.has(kind):
+		var actor := Visitor.new()
+		_yard.add_child(actor)
+		actor.build(self, kind)
+		_visitors[kind] = actor
+	return _visitors[kind]
+
+
 func tree_point() -> Vector3:
 	if _subjects.has("tree"):
 		return _subjects.tree.global_position + Vector3.UP * 1.65
 	return to_global(TREE + Vector3(0.415, 5.32, 0))
+
+
+func surround_post(rear: bool) -> void:
+	set_contact("swarm", 1.0)
+	if rear:
+		_subjects.swarm.base = Vector3(0.0, 0.0, rear_spawn.z - 0.4)
+		_subjects.swarm.pose(_elapsed)
 
 
 func set_contact(kind: String, progress: float, code: int = 0) -> void:
@@ -293,6 +465,10 @@ func resolve_contact(kind: String) -> void:
 
 
 func clear_contacts() -> void:
+	for actor in _visitors.values():
+		actor.hide()
+	set_breach(-1)
+	set_trap(false, false)
 	for kind in _subjects.keys():
 		_remove_contact(kind)
 	if is_instance_valid(_breakage):
@@ -310,12 +486,21 @@ func set_watch_night(number: int) -> void:
 	var sun := get_node("Ay Işığı") as DirectionalLight3D
 	env.ambient_light_energy = 0.20
 	env.background_energy_multiplier = 0.47
+	# All cameras share the depth cutoff, including the binocular view at 33 m.
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 6.0
+	env.fog_depth_end = 50.0 if env.fog_density < 0.02 else 45.0
+	env.fog_depth_curve = 2.3
+	env.fog_density = 1.0
+	_woods.weather(number)
 	_light_before_dawn = {"fog":env.fog_light_color, "ambient":env.ambient_light_color,
 		"sky":env.background_color, "moon":sun.light_color, "energy":sun.light_energy}
 
 func voltage(loss: float) -> void:
 	_ceiling_lamp.light_energy = 0.68 * (1.0 - loss)
 	_desk_light.light_energy = 0.19 * (1.0 - loss * 0.78)
+	_rear_lamp.light_energy = 0.78 * (1.0 - loss)
+	_rear_screen_light.light_energy = 0.14 * (1.0 - loss * 0.78)
 
 
 func sunrise(amount: float) -> void:
@@ -380,9 +565,9 @@ func _remove_contact(kind: String) -> void:
 
 func _update_indicators() -> void:
 	for i in _indicators.size():
-		var kind: String = SIGNALS[i]
+		var kind: String = SIGNALS[i % SIGNALS.size()]
 		var live := _subjects.has(kind) and _subjects[kind].retreat < 0
-		if i == 2 and _subjects.has("boar"):
+		if kind == "soldier" and _subjects.has("boar"):
 			live = live or _subjects.boar.retreat < 0
 		_indicators[i].material_override = _colors["amber" if live else "green"]
 	_branch_light.visible = _subjects.has("tree")
@@ -390,6 +575,10 @@ func _update_indicators() -> void:
 
 func _process(delta: float) -> void:
 	super(delta)
+	_woods.animate(_elapsed)
+	for visitor in _visitors.values():
+		if visitor.visible:
+			visitor.pose(_elapsed)
 	for kind in _subjects.keys():
 		var actor := _subjects[kind]
 		if actor.retreat >= 0:

@@ -108,7 +108,8 @@ func _spider() -> void:
 
 
 func _soldier(code: int) -> void:
-	_figure(Vector3.ZERO, true).rotation.y = PI
+	_figure(Vector3.ZERO, true)
+	_beam = _yard._light(self, Vector3(0, 1.65, -0.29), Color("#e66b4b"), 0.12, 0.53)
 	_badge = _yard._anchor(self, "Sicil", Vector3(0, 1.286, -0.231))
 	_badge.rotation.y = PI
 	_yard._box(_badge, Vector3.ZERO, Vector3(0.356, 0.172, 0.021), "insulator")
@@ -197,6 +198,7 @@ func pose(t: float) -> void:
 			position += Vector3(-3.6 * r * r, -0.045, (1.0 - p) * 0.72 + r * 1.7)
 			rotation.y = smoothstep(0, 0.42, r) * 1.9
 			_badge.position.y = 1.286 + sin(t * 4) * 0.009
+			_beam.light_energy = 0.07 + 0.18 * pow(0.5 + 0.5 * sin(t * 4.8), 3.0)
 			_soldiers[0].sway(t, 1)
 		"boar":
 			position.x += 1.41 - p * 2.63 - r * 4.9

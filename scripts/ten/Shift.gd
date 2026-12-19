@@ -6,14 +6,15 @@ signal cleared(kind: String)
 signal gate_changed(id: String, closed: bool)
 signal notice(line: String)
 signal concluded(result: String)
+signal infiltrated(kind: String)
 
 const Orders := preload("res://scripts/ten/Orders.gd")
 const DURATION := 720.0
 const LINK_DELAY := 75.0
 const LAST_STAND := DURATION - LINK_DELAY
 const TIMEOUT := {"fast":18.0, "slow":42.0, "fence":39.0, "pit":43.0, "soldier":47.0, "birds":32.0, "apex":52.0}
-const CHANNEL := {"fence":0, "pit":1, "boar":2, "soldier":2, "birds":3, "apex":3}
-const SHORT := {"fence":"01 • Çit", "pit":"02 • Tuzak", "boar":"03 • Domuz", "soldier":"03 • Er", "birds":"04 • Sürü", "apex":"04 • Gölge", "fast":"ANA • Koşucu", "slow":"Sürüngen", "tree":"Ön • Dürbün"}
+const CHANNEL := {"fence":2, "pit":3, "boar":1, "soldier":1, "birds":1, "apex":1}
+const SHORT := {"fence":"03 • Çit", "pit":"04 • Tuzak", "boar":"02 • Domuz", "soldier":"02 • Er", "birds":"02 • Sürü", "apex":"02 • Gölge", "fast":"ANA • Koşucu", "slow":"Sürüngen", "tree":"Ön • Dürbün"}
 const DONE := {"fast":"Koşu sesi kesildi. Ana kilit sekiz saniye sonra açılır.", "slow":"Doğu kolu temiz. Kilitler sekiz saniye sonra açılır.",
 	"fence":"Akım verildi. Örümcek telleri bıraktı.", "pit":"Kapak açıldı. Örümcek kuyuya düştü.",
 	"soldier":"Sıhhiye eri teslim aldı. Nabzı normale dönüyor.", "birds":"Frekans kesildi. Kuşlar serbest.",
@@ -31,6 +32,11 @@ var cooldowns := {}
 var repelled := {}
 var rescued: Array[int] = []
 var assist := false
+var rear := false
+var in_tunnel := false
+var sheltered := false
+var infiltration_possible := false
+var hunted := false
 var _release := {}
 var _events: Array = []
 var _next := 0
@@ -67,6 +73,9 @@ func _spawn(kind: String) -> void:
 		if kind == "apex":
 			factor = maxf(factor, 0.82)
 		limit = TIMEOUT[kind] * factor * (1.45 if assist else 1.0)
+	# Crossing the gallery can take longer than a normal board response.
+	if in_tunnel and kind in ["pit", "soldier", "fence", "birds", "apex"]:
+		limit += 35.0
 	var code := 0
 	if kind == "soldier":
 		code = 17 if night == 5 and rescued.is_empty() else _rng.randi_range(10, 99)
@@ -104,24 +113,25 @@ func observe(channel: int) -> void:
 		if not active[kind].seen:
 			active[kind].seen = true
 			if kind == "pit":
-				notice.emit("02  /  Kapakta ağırlık var. Şimdi panelden tuzağı aç.")
+				notice.emit("04  /  Kapakta ağırlık var. Şimdi panelden tuzağı aç.")
 
 func see_tree() -> void:
 	if phase == "watch" and active.has("tree"):
 		_finish("tree")
 
-func _finish(kind: String) -> void:
+func _finish(kind: String, evaded := false) -> void:
 	if kind == "soldier":
 		rescued.append(active[kind].code)
-	if kind == "fast":
+	if kind == "fast" and gates.main:
 		_release.main = 8.0
 	if kind == "slow":
 		for id: String in ["a","b","c"]:
-			_release[id] = 8.0
+			if gates[id]:
+				_release[id] = 8.0
 	active.erase(kind)
 	repelled[kind] = repelled.get(kind, 0) + 1
 	cleared.emit(kind)
-	notice.emit(DONE[kind])
+	notice.emit("Adımlar uzaklaştı. Saklandığın yeri görmedi." if evaded else DONE[kind])
 
 func _set_gate(id: String, closed: bool) -> void:
 	gates[id] = closed
@@ -182,10 +192,10 @@ func act(id: String) -> void:
 		if cooldowns.has("rescue"):
 			notice.emit("Sağlık ekibi teyit bekliyor. %d sn" % ceili(cooldowns.rescue))
 		elif not active.has("soldier") or not active.soldier.seen:
-			notice.emit("Önce 03’ten üniforma numarasını doğrula.")
+			notice.emit("Önce 02’den üniforma numarasını doğrula.")
 		elif id != "soldier_%02d" % active.soldier.code:
 			cooldowns.rescue = 4.0
-			notice.emit("Yanlış numara. 03’ü tekrar kontrol et. Teyit 4 sn sürecek.")
+			notice.emit("Yanlış numara. 02’yi tekrar kontrol et. Teyit 4 sn sürecek.")
 		else:
 			_finish("soldier")
 		return
@@ -194,7 +204,7 @@ func act(id: String) -> void:
 		return
 	if kind == "pit" and active.has(kind) and not active.pit.seen:
 		cooldowns.pit = 3.0
-		notice.emit("Hedef doğrulanmadı. 02’de örümceği kapağın üzerinde gör. Kilit 3 sn.")
+		notice.emit("Hedef doğrulanmadı. 04’te örümceği kapağın üzerinde gör. Kilit 3 sn.")
 		return
 	if id != "report":
 		cooldowns[id] = 5.0
@@ -220,6 +230,8 @@ func tick(delta: float, hidden := false) -> void:
 			_set_gate(id, false)
 	for kind: String in active.keys():
 		var a: Dictionary = active[kind]
+		if hunted and kind in ["pit","soldier","fence","birds","apex"]:
+			continue
 		a.age += delta
 		if kind == "apex":
 			a.quiet = a.quiet + delta if hidden else 0.0
@@ -229,6 +241,14 @@ func tick(delta: float, hidden := false) -> void:
 		if a.limit <= 0:
 			continue
 		if a.age >= a.limit:
+			if sheltered and in_tunnel and kind in ["fast", "slow"]:
+				_finish(kind, true)
+				continue
+			if rear and infiltration_possible and kind in ["fence", "pit", "soldier"]:
+				infiltration_possible = false
+				active.erase(kind)
+				infiltrated.emit(kind)
+				continue
 			_end(kind)
 			return
 		if not a.urgent and a.age >= a.limit * 0.70:
@@ -257,6 +277,12 @@ func tick(delta: float, hidden := false) -> void:
 func _end(result: String) -> void:
 	phase = "ended"
 	concluded.emit(result)
+
+func urgent() -> bool:
+	for kind: String in active:
+		if active[kind].limit > 0:
+			return true
+	return false
 
 func pending() -> String:
 	var parts := PackedStringArray()
